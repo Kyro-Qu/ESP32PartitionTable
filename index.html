@@ -1,0 +1,1706 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ESP32 分区表可视化编辑器</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            min-height: calc(100vh - 40px);
+        }
+
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 25px;
+            text-align: center;
+        }
+
+        .header h1 {
+            font-size: 26px;
+            margin-bottom: 5px;
+        }
+
+        .controls {
+            padding: 15px 30px;
+            background: #f8f9fa;
+            border-bottom: 1px solid #e9ecef;
+            display: flex;
+            gap: 20px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+
+        .control-group {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .control-group label {
+            font-weight: 600;
+            color: #495057;
+            font-size: 14px;
+        }
+
+        select {
+            padding: 8px 15px;
+            border: 2px solid #dee2e6;
+            border-radius: 8px;
+            font-size: 14px;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        select:hover, select:focus {
+            border-color: #667eea;
+            outline: none;
+        }
+
+        .custom-size-input {
+            display: none;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .custom-size-input.show {
+            display: flex;
+        }
+
+        .custom-size-input input {
+            width: 80px;
+            padding: 8px;
+            border: 2px solid #dee2e6;
+            border-radius: 6px;
+            font-size: 14px;
+            text-align: center;
+        }
+
+        .toggle-switch {
+            position: relative;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            cursor: pointer;
+        }
+
+        .toggle-switch input {
+            opacity: 0;
+            width: 0;
+            height: 0;
+        }
+
+        .slider {
+            position: relative;
+            width: 50px;
+            height: 26px;
+            background-color: #ccc;
+            border-radius: 34px;
+            transition: .4s;
+        }
+
+        .slider:before {
+            position: absolute;
+            content: "";
+            height: 20px;
+            width: 20px;
+            left: 3px;
+            bottom: 3px;
+            background-color: white;
+            border-radius: 50%;
+            transition: .4s;
+        }
+
+        input:checked + .slider {
+            background-color: #667eea;
+        }
+
+        input:checked + .slider:before {
+            transform: translateX(24px);
+        }
+
+        .toggle-label {
+            font-size: 14px;
+            color: #495057;
+            font-weight: 600;
+        }
+
+        .usage-info {
+            margin-left: auto;
+            display: flex;
+            gap: 20px;
+            font-size: 14px;
+        }
+
+        .usage-item {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .usage-item .dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            display: inline-block;
+        }
+
+        .main-layout {
+            display: flex;
+            flex-direction: column;
+            flex: 1;
+        }
+
+        .flash-section-full {
+            background: #f8f9fa;
+            padding: 25px 30px;
+            border-bottom: 2px solid #e9ecef;
+        }
+
+        .flash-visualization-large {
+            background: white;
+            border-radius: 12px;
+            padding: 20px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+        }
+
+        .flash-bar-container-large {
+            position: relative;
+            height: 100px;
+            background: #e9ecef;
+            border-radius: 10px;
+            overflow: hidden;
+            margin-top: 15px;
+            border: 2px solid #dee2e6;
+        }
+
+        .flash-bar {
+            height: 100%;
+            display: flex;
+            position: relative;
+        }
+
+        .partition-block {
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: 600;
+            font-size: 12px;
+            text-shadow: 0 1px 2px rgba(0,0,0,0.3);
+            cursor: pointer;
+            transition: all 0.3s;
+            position: relative;
+            overflow: hidden;
+            border-right: 2px solid white;
+            flex-direction: column;
+        }
+
+        .partition-block:hover {
+            filter: brightness(1.1);
+            transform: scaleY(1.05);
+            z-index: 10;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+        }
+
+        .partition-block.empty {
+            background: repeating-linear-gradient(
+                45deg,
+                #e9ecef,
+                #e9ecef 10px,
+                #dee2e6 10px,
+                #dee2e6 20px
+            );
+            color: #6c757d;
+            text-shadow: none;
+        }
+
+        .partition-block.warning {
+            background: #dc3545 !important;
+            animation: pulse 1.5s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.6; }
+        }
+
+        .partition-tooltip {
+            position: absolute;
+            bottom: 100%;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0,0,0,0.9);
+            color: white;
+            padding: 8px 12px;
+            border-radius: 6px;
+            font-size: 12px;
+            white-space: nowrap;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.3s;
+            margin-bottom: 8px;
+            z-index: 20;
+        }
+
+        .partition-block:hover .partition-tooltip {
+            opacity: 1;
+        }
+
+        .content-split {
+            display: grid;
+            grid-template-columns: 2fr 1fr;
+            flex: 1;
+        }
+
+        .partition-edit-section {
+            padding: 25px 30px;
+            background: white;
+            overflow-y: auto;
+            max-height: 700px;
+        }
+
+        .csv-section-small {
+            padding: 25px;
+            background: #fafbfc;
+            border-left: 2px solid #e9ecef;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .section-title {
+            font-size: 18px;
+            font-weight: 600;
+            color: #343a40;
+            margin-bottom: 15px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .section-subtitle {
+            font-size: 13px;
+            color: #6c757d;
+            margin-bottom: 12px;
+            font-weight: normal;
+        }
+
+        .csv-textarea-small {
+            width: 100%;
+            height: 250px;
+            padding: 12px;
+            border: 2px solid #dee2e6;
+            border-radius: 10px;
+            font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
+            font-size: 12px;
+            line-height: 1.5;
+            resize: vertical;
+            transition: border-color 0.3s;
+            background: white;
+            margin-bottom: 12px;
+        }
+
+        .csv-textarea-small:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        .btn-group {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .btn {
+            padding: 8px 16px;
+            border: none;
+            border-radius: 6px;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 5px;
+            flex: 1;
+        }
+
+        .btn-primary {
+            background: #667eea;
+            color: white;
+        }
+
+        .btn-primary:hover {
+            background: #5568d3;
+            transform: translateY(-1px);
+            box-shadow: 0 4px 8px rgba(102, 126, 234, 0.3);
+        }
+
+        .btn-secondary {
+            background: #6c757d;
+            color: white;
+        }
+
+        .btn-secondary:hover {
+            background: #5a6268;
+        }
+
+        .btn-success {
+            background: #28a745;
+            color: white;
+        }
+
+        .btn-success:hover {
+            background: #218838;
+        }
+
+        .btn-danger {
+            background: #dc3545;
+            color: white;
+        }
+
+        .btn-danger:hover {
+            background: #c82333;
+        }
+
+        .btn-warning {
+            background: #ffc107;
+            color: #212529;
+        }
+
+        .btn-info {
+            background: #17a2b8;
+            color: white;
+        }
+
+        .btn-sm {
+            padding: 6px 12px;
+            font-size: 12px;
+        }
+
+        .action-bar {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+            padding: 12px;
+            background: #f8f9fa;
+            border-radius: 8px;
+            border: 1px solid #e9ecef;
+        }
+
+        .add-partition-btn {
+            width: 100%;
+            padding: 12px;
+            border: 2px dashed #dee2e6;
+            border-radius: 10px;
+            background: #f8f9fa;
+            color: #6c757d;
+            font-size: 14px;
+            cursor: pointer;
+            transition: all 0.3s;
+            margin-bottom: 20px;
+            font-weight: 600;
+        }
+
+        .add-partition-btn:hover {
+            border-color: #667eea;
+            color: #667eea;
+            background: #f0f4ff;
+        }
+
+        .partition-list {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .partition-item {
+            background: white;
+            border-radius: 12px;
+            padding: 18px;
+            border-left: 4px solid;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+            transition: all 0.3s;
+            position: relative;
+            border: 1px solid #e9ecef;
+        }
+
+        .partition-item:hover {
+            transform: translateX(5px);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.12);
+        }
+
+        .partition-item.editing {
+            border-left-width: 6px;
+            box-shadow: 0 0 0 2px #667eea, 0 4px 12px rgba(0,0,0,0.15);
+        }
+
+        .partition-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+
+        .partition-name-section {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex: 1;
+        }
+
+        .partition-name {
+            font-weight: 700;
+            font-size: 16px;
+            color: #343a40;
+        }
+
+        .partition-desc {
+            font-size: 11px;
+            color: #6c757d;
+            background: #f1f3f4;
+            padding: 2px 8px;
+            border-radius: 12px;
+            font-weight: 500;
+        }
+
+        .partition-name-input {
+            font-weight: 700;
+            font-size: 16px;
+            border: 2px solid #667eea;
+            border-radius: 6px;
+            padding: 4px 8px;
+            width: 120px;
+        }
+
+        .partition-type {
+            font-size: 11px;
+            padding: 4px 10px;
+            border-radius: 20px;
+            background: #e9ecef;
+            color: #495057;
+            font-weight: 600;
+        }
+
+        .partition-actions {
+            display: flex;
+            gap: 5px;
+        }
+
+        .partition-details {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            font-size: 13px;
+        }
+
+        .detail-item {
+            display: flex;
+            flex-direction: column;
+            background: #f8f9fa;
+            padding: 10px;
+            border-radius: 8px;
+            border: 1px solid transparent;
+            transition: all 0.2s;
+        }
+
+        .detail-item:hover {
+            border-color: #dee2e6;
+        }
+
+        .detail-item.editable {
+            cursor: pointer;
+        }
+
+        .detail-item.editable:hover {
+            border-color: #667eea;
+            background: #f0f4ff;
+        }
+
+        .detail-label {
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 4px;
+            color: #adb5bd;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .detail-value {
+            font-weight: 600;
+            color: #495057;
+            font-family: 'Consolas', monospace;
+            font-size: 13px;
+        }
+
+        .detail-input {
+            font-family: 'Consolas', monospace;
+            font-size: 13px;
+            border: 2px solid #dee2e6;
+            border-radius: 4px;
+            padding: 6px;
+            width: 100%;
+        }
+
+        .detail-input:focus {
+            border-color: #667eea;
+            outline: none;
+        }
+
+        .detail-input:disabled {
+            background: #e9ecef;
+            color: #6c757d;
+            cursor: not-allowed;
+        }
+
+        .size-input-group {
+            display: flex;
+            gap: 5px;
+            align-items: center;
+        }
+
+        .size-input-group input {
+            flex: 1;
+            min-width: 50px;
+        }
+
+        .size-input-group select {
+            width: 65px;
+            padding: 6px;
+            font-size: 12px;
+            border: 2px solid #dee2e6;
+            border-radius: 4px;
+        }
+
+        .auto-badge {
+            display: inline-block;
+            font-size: 10px;
+            padding: 2px 6px;
+            background: #667eea;
+            color: white;
+            border-radius: 10px;
+            margin-left: 4px;
+            font-weight: 700;
+        }
+
+        .alert {
+            padding: 10px 12px;
+            border-radius: 6px;
+            margin-bottom: 12px;
+            display: none;
+            align-items: center;
+            gap: 8px;
+            font-size: 13px;
+        }
+
+        .alert.show {
+            display: flex;
+        }
+
+        .alert-error {
+            background: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+
+        .alert-warning {
+            background: #fff3cd;
+            color: #856404;
+            border: 1px solid #ffeaa7;
+        }
+
+        .alert-success {
+            background: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+
+        .alert-info {
+            background: #d1ecf1;
+            color: #0c5460;
+            border: 1px solid #bee5eb;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 15px;
+            margin-top: 15px;
+        }
+
+        .stat-card {
+            background: white;
+            padding: 12px;
+            border-radius: 8px;
+            text-align: center;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+            border: 1px solid #e9ecef;
+        }
+
+        .stat-value {
+            font-size: 18px;
+            font-weight: 700;
+            color: #667eea;
+            margin-bottom: 3px;
+        }
+
+        .stat-label {
+            font-size: 11px;
+            color: #6c757d;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .footer {
+            text-align: center;
+            padding: 15px;
+            background: #f8f9fa;
+            border-top: 1px solid #e9ecef;
+            color: #6c757d;
+            font-size: 13px;
+        }
+
+        @media (max-width: 968px) {
+            .content-split {
+                grid-template-columns: 1fr;
+            }
+            .csv-section-small {
+                border-left: none;
+                border-top: 2px solid #e9ecef;
+            }
+            .partition-details {
+                grid-template-columns: repeat(2, 1fr);
+            }
+            .stats-grid {
+                grid-template-columns: repeat(2, 1fr);
+            }
+        }
+
+        @media (max-width: 576px) {
+            .partition-details {
+                grid-template-columns: 1fr;
+            }
+            .controls {
+                flex-direction: column;
+                align-items: stretch;
+            }
+            .usage-info {
+                margin-left: 0;
+                justify-content: space-around;
+            }
+            .btn-group {
+                flex-direction: column;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🔧 ESP32 分区表可视化编辑器</h1>
+        </div>
+
+        <div class="controls">
+            <div class="control-group">
+                <label>Flash 容量:</label>
+                <select id="flashSize" onchange="handleFlashSizeChange()">
+                    <option value="2097152">2 MB (16Mb)</option>
+                    <option value="4194304">4 MB (32Mb)</option>
+                    <option value="8388608" selected>8 MB (64Mb)</option>
+                    <option value="16777216">16 MB (128Mb)</option>
+                    <option value="33554432">32 MB (256Mb)</option>
+                    <option value="custom">自定义...</option>
+                </select>
+                <div class="custom-size-input" id="customSizeInput">
+                    <input type="number" id="customSizeValue" value="8" min="1" max="128" onchange="updateCustomFlashSize()">
+                    <span>MB</span>
+                </div>
+            </div>
+            
+            <div class="control-group" style="margin-left: 20px; padding-left: 20px; border-left: 2px solid #dee2e6;">
+                <label class="toggle-switch">
+                    <input type="checkbox" id="autoOffsetToggle" onchange="toggleAutoOffset()">
+                    <span class="slider"></span>
+                    <span class="toggle-label">自动计算 Offset</span>
+                </label>
+                <span style="font-size: 12px; color: #6c757d; margin-left: 10px;">(自动连续排布)</span>
+            </div>
+            
+            <div class="usage-info">
+                <div class="usage-item">
+                    <span class="dot" style="background: #28a745;"></span>
+                    <span>已用: <strong id="usedSpace">0 MB</strong></span>
+                </div>
+                <div class="usage-item">
+                    <span class="dot" style="background: #e9ecef;"></span>
+                    <span>剩余: <strong id="freeSpace">8 MB</strong></span>
+                </div>
+                <div class="usage-item">
+                    <span class="dot" style="background: #dc3545;"></span>
+                    <span>状态: <strong id="statusText">正常</strong></span>
+                </div>
+            </div>
+        </div>
+
+        <div class="main-layout">
+            <!-- 顶部全宽 Flash 可视化区域 -->
+            <div class="flash-section-full">
+                <div class="flash-visualization-large">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                        <div>
+                            <span style="font-weight: 700; color: #343a40; font-size: 16px;">📊 Flash 空间分布</span>
+                            <span style="font-size: 13px; color: #6c757d; margin-left: 10px;">总容量: <span id="totalSizeTop">8 MB</span></span>
+                        </div>
+                        <span style="font-size: 13px; color: #6c757d; font-family: monospace;">0x000000</span>
+                    </div>
+                    
+                    <div class="flash-bar-container-large">
+                        <div class="flash-bar" id="flashBar">
+                            <div class="partition-block empty" style="width: 100%;">
+                                <span style="font-size: 14px;">暂无分区数据</span>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 8px;">
+                        <span style="font-size: 13px; color: #6c757d; font-family: monospace;" id="flashEndAddrTop">0x800000</span>
+                    </div>
+
+                    <div class="stats-grid">
+                        <div class="stat-card">
+                            <div class="stat-value" id="partitionCount">0</div>
+                            <div class="stat-label">分区数量</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-value" id="usedPercent">0%</div>
+                            <div class="stat-label">空间占用</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-value" id="usedSpaceTop">0 MB</div>
+                            <div class="stat-label">已用空间</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-value" id="freeSpaceTop">8 MB</div>
+                            <div class="stat-label">剩余空间</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 下方分栏：左侧分区编辑，右侧CSV -->
+            <div class="content-split">
+                <div class="partition-edit-section">
+                    <div class="section-title">
+                        <span>📝</span>
+                        <span>分区列表</span>
+                        <span style="margin-left: auto; font-size: 12px; color: #6c757d; font-weight: normal;">点击卡片编辑</span>
+                    </div>
+
+                    <div class="action-bar">
+                        <button class="btn btn-info btn-sm" onclick="recalculateAllOffsets()" id="recalcBtn" style="display: none;">
+                            <span>🔄</span>
+                            <span>重新计算 Offset</span>
+                        </button>
+                        <button class="btn btn-warning btn-sm" onclick="compactPartitions()">
+                            <span>📦</span>
+                            <span>紧凑排布</span>
+                        </button>
+                        <button class="btn btn-secondary btn-sm" onclick="sortByOffset()">
+                            <span>📋</span>
+                            <span>按地址排序</span>
+                        </button>
+                    </div>
+
+                    <button class="add-partition-btn" onclick="addNewPartition()">
+                        <span>➕ 添加新分区</span>
+                    </button>
+
+                    <div id="errorAlert" class="alert alert-error">
+                        <span>⚠️</span>
+                        <span id="errorText"></span>
+                    </div>
+                    
+                    <div id="infoAlert" class="alert alert-info">
+                        <span>ℹ️</span>
+                        <span id="infoText"></span>
+                    </div>
+
+                    <div class="partition-list" id="partitionList">
+                        <!-- 动态生成分区详情 -->
+                    </div>
+                </div>
+
+                <div class="csv-section-small">
+                    <div class="section-title">
+                        <span>📄</span>
+                        <span>分区表数据 (CSV)</span>
+                    </div>
+                    <div class="section-subtitle">修改后点击"解析"同步到上方图表</div>
+
+                    <textarea 
+                        class="csv-textarea-small" 
+                        id="csvInput" 
+                        placeholder="# Name, Type, SubType, Offset, Size, Flags
+nvs, data, nvs, 0x9000, 0x6000,
+phy_init, data, phy, 0xf000, 0x1000,
+factory, app, factory, 0x10000, 0x1F0000,"
+                    ></textarea>
+
+                    <div class="btn-group">
+                        <button class="btn btn-primary" onclick="parseAndVisualize()">
+                            <span>🔄</span>
+                            <span>解析</span>
+                        </button>
+                        <button class="btn btn-secondary" onclick="copyCSV()">
+                            <span>📋</span>
+                            <span>复制</span>
+                        </button>
+                        <button class="btn btn-success btn-sm" onclick="downloadCSV()">
+                            <span>💾</span>
+                            <span>导出</span>
+                        </button>
+                        <button class="btn btn-danger btn-sm" onclick="clearAll()">
+                            <span>🗑️</span>
+                            <span>清空</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="footer">
+            Author：Kyro
+        </div>
+    </div>
+
+    <script>
+        // 分区用途提示映射
+        const subtypeDesc = {
+            'nvs': 'NVS 密钥存储',
+            'phy': 'PHY 初始化数据',
+            'fat': 'FAT 文件系统',
+            'spiffs': 'SPIFFS 文件系统',
+            'littlefs': 'LittleFS 文件系统',
+            'factory': '出厂程序 (默认启动)',
+            'ota': 'OTA 升级数据',
+            'ota_0': 'OTA 应用分区 0',
+            'ota_1': 'OTA 应用分区 1',
+            'test': '测试程序分区',
+            'core_dump': 'Core Dump 存储',
+            'nvs_keys': 'NVS 密钥分区',
+            'efuse': 'eFuse 模拟分区',
+            'undefined': '用户自定义数据',
+            'rom': 'ROM 数据',
+            'rw': '可读可写数据'
+        };
+
+        const typeColors = {
+            'app': '#667eea',
+            'data': '#28a745',
+            'factory': '#764ba2',
+            'nvs': '#f093fb',
+            'phy': '#4facfe',
+            'fat': '#fa709a',
+            'spiffs': '#feca57',
+            'ota': '#48dbfb',
+            'ota_0': '#0abde3',
+            'ota_1': '#006ba6',
+            'test': '#ff9ff3'
+        };
+
+        let partitions = [];
+        let flashSize = 8388608;
+        let autoOffset = false;
+        let editingId = null;
+
+        function formatSize(bytes) {
+            if (bytes === 0) return '0 B';
+            const k = 1024;
+            const sizes = ['B', 'KB', 'MB', 'GB'];
+            const i = Math.floor(Math.log(bytes) / Math.log(k));
+            return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+        }
+
+        function formatHex(addr) {
+            return '0x' + addr.toString(16).toUpperCase().padStart(6, '0');
+        }
+
+        function parseSizeInput(input) {
+            input = input.toString().trim();
+            if (input.startsWith('0x') || input.startsWith('0X')) {
+                return parseInt(input, 16);
+            }
+            const lower = input.toLowerCase();
+            if (lower.endsWith('m')) {
+                return parseInt(lower) * 1024 * 1024;
+            }
+            if (lower.endsWith('k')) {
+                return parseInt(lower) * 1024;
+            }
+            return parseInt(input);
+        }
+
+        function getOptimalSizeUnit(bytes) {
+            if (bytes === 0) return { value: 0, unit: 'KB' };
+            if (bytes % (1024 * 1024) === 0) {
+                return { value: bytes / (1024 * 1024), unit: 'MB' };
+            } else if (bytes % 1024 === 0) {
+                return { value: bytes / 1024, unit: 'KB' };
+            } else {
+                return { value: parseFloat((bytes / 1024).toFixed(2)), unit: 'KB' };
+            }
+        }
+
+        function getPartitionDesc(subtype) {
+            return subtypeDesc[subtype] || '';
+        }
+
+        function handleFlashSizeChange() {
+            const select = document.getElementById('flashSize');
+            const customInput = document.getElementById('customSizeInput');
+            
+            if (select.value === 'custom') {
+                customInput.classList.add('show');
+                const mb = parseInt(document.getElementById('customSizeValue').value);
+                flashSize = mb * 1024 * 1024;
+            } else {
+                customInput.classList.remove('show');
+                flashSize = parseInt(select.value);
+            }
+            updateVisualization();
+        }
+
+        function updateCustomFlashSize() {
+            let mb = parseInt(document.getElementById('customSizeValue').value) || 8;
+            if (mb < 1) mb = 1;
+            if (mb > 128) mb = 128;
+            flashSize = mb * 1024 * 1024;
+            updateVisualization();
+        }
+
+        function toggleAutoOffset() {
+            autoOffset = document.getElementById('autoOffsetToggle').checked;
+            document.getElementById('recalcBtn').style.display = autoOffset ? 'inline-flex' : 'none';
+            
+            if (autoOffset) {
+                showAlert('自动 Offset 已启用：修改分区大小后，后续分区地址将自动重新计算', 'info');
+                recalculateAllOffsets();
+            } else {
+                hideAlert('info');
+            }
+            updateVisualization();
+        }
+
+        function parseCSV(text) {
+            const lines = text.split('\n');
+            const result = [];
+            let id = 0;
+            
+            for (let line of lines) {
+                line = line.trim();
+                if (!line || line.startsWith('#')) continue;
+                
+                const parts = line.split(',').map(p => p.trim());
+                if (parts.length < 5) continue;
+                
+                const [name, type, subtype, offset, size] = parts;
+                
+                try {
+                    const offsetNum = parseSizeInput(offset);
+                    const sizeNum = parseSizeInput(size);
+                    
+                    if (isNaN(offsetNum) || isNaN(sizeNum)) continue;
+                    
+                    result.push({
+                        id: id++,
+                        name,
+                        type,
+                        subtype,
+                        offset: offsetNum,
+                        size: sizeNum,
+                        end: offsetNum + sizeNum,
+                        raw: line,
+                        flags: parts[5] || ''
+                    });
+                } catch (e) {
+                    continue;
+                }
+            }
+            
+            return result.sort((a, b) => a.offset - b.offset);
+        }
+
+        function generateCSV() {
+            let csv = '# Name, Type, SubType, Offset, Size, Flags\n';
+            partitions.forEach(p => {
+                const flags = p.flags ? `, ${p.flags}` : ',';
+                csv += `${p.name}, ${p.type}, ${p.subtype}, ${formatHex(p.offset)}, ${formatHex(p.size)}${flags}\n`;
+            });
+            return csv;
+        }
+
+        function syncCSV() {
+            document.getElementById('csvInput').value = generateCSV();
+        }
+
+        function copyCSV() {
+            if (partitions.length === 0) {
+                showAlert('没有可复制的内容', 'error');
+                return;
+            }
+            const csv = generateCSV();
+            navigator.clipboard.writeText(csv).then(() => {
+                showAlert('✅ 已复制到剪贴板', 'success');
+            }).catch(() => {
+                const textarea = document.createElement('textarea');
+                textarea.value = csv;
+                document.body.appendChild(textarea);
+                textarea.select();
+                document.execCommand('copy');
+                document.body.removeChild(textarea);
+                showAlert('✅ 已复制到剪贴板', 'success');
+            });
+        }
+
+        function validatePartitions(parts) {
+            const errors = [];
+            const warnings = [];
+            
+            for (let i = 0; i < parts.length; i++) {
+                const p = parts[i];
+                if (p.end > flashSize) {
+                    errors.push(`❌ 分区 "${p.name}" 超出 Flash 范围`);
+                }
+                
+                for (let j = i + 1; j < parts.length; j++) {
+                    const q = parts[j];
+                    if (p.end > q.offset && q.end > p.offset) {
+                        errors.push(`❌ 分区重叠: "${p.name}" 与 "${q.name}"`);
+                    }
+                }
+                
+                if (p.offset % 4096 !== 0) {
+                    warnings.push(`⚠️ "${p.name}" 起始地址未 4KB 对齐`);
+                }
+                if (p.size % 4096 !== 0) {
+                    warnings.push(`⚠️ "${p.name}" 大小未 4KB 对齐`);
+                }
+            }
+            
+            return { errors, warnings };
+        }
+
+        function parseAndVisualize() {
+            const input = document.getElementById('csvInput').value;
+            
+            if (!input.trim()) {
+                showAlert('请输入 CSV 数据', 'error');
+                return;
+            }
+            
+            partitions = parseCSV(input);
+            
+            if (partitions.length === 0) {
+                showAlert('未解析到有效分区数据', 'error');
+                return;
+            }
+            
+            const { errors, warnings } = validatePartitions(partitions);
+            
+            if (errors.length > 0) {
+                showAlert(errors.join('<br>'), 'error');
+            } else if (warnings.length > 0) {
+                showAlert(warnings.join('<br>'), 'warning');
+            } else {
+                hideAlert('error');
+                hideAlert('warning');
+            }
+            
+            updateVisualization();
+        }
+
+        function updateVisualization() {
+            // 强制确保所有分区的 end 值正确
+            partitions.forEach(p => {
+                p.end = p.offset + p.size;
+            });
+            
+            document.getElementById('flashEndAddrTop').textContent = formatHex(flashSize);
+            document.getElementById('totalSizeTop').textContent = formatSize(flashSize);
+            
+            const usedSpace = partitions.reduce((sum, p) => sum + p.size, 0);
+            const freeSpace = flashSize - usedSpace;
+            const usedPercent = Math.round((usedSpace / flashSize) * 100);
+            
+            document.getElementById('usedSpace').textContent = formatSize(usedSpace);
+            document.getElementById('freeSpace').textContent = formatSize(freeSpace);
+            document.getElementById('usedSpaceTop').textContent = formatSize(usedSpace);
+            document.getElementById('freeSpaceTop').textContent = formatSize(freeSpace);
+            document.getElementById('usedPercent').textContent = usedPercent + '%';
+            document.getElementById('partitionCount').textContent = partitions.length;
+            
+            const hasError = partitions.some(p => p.end > flashSize);
+            const hasOverlap = checkOverlap();
+            const statusEl = document.getElementById('statusText');
+            
+            if (hasError || hasOverlap) {
+                statusEl.textContent = '配置错误';
+                statusEl.style.color = '#dc3545';
+            } else if (usedPercent > 95) {
+                statusEl.textContent = '空间不足';
+                statusEl.style.color = '#dc3545';
+            } else if (usedPercent > 85) {
+                statusEl.textContent = '空间紧张';
+                statusEl.style.color = '#fd7e14';
+            } else {
+                statusEl.textContent = '正常';
+                statusEl.style.color = '#28a745';
+            }
+            
+            // 强制重新渲染 Flash 条形图
+            renderFlashBar();
+            renderPartitionList();
+        }
+
+        function checkOverlap() {
+            for (let i = 0; i < partitions.length; i++) {
+                for (let j = i + 1; j < partitions.length; j++) {
+                    const p = partitions[i], q = partitions[j];
+                    if (p.end > q.offset && q.end > p.offset) return true;
+                }
+            }
+            return false;
+        }
+
+        function renderFlashBar() {
+            const bar = document.getElementById('flashBar');
+            bar.innerHTML = '';
+            
+            if (partitions.length === 0) {
+                bar.innerHTML = '<div class="partition-block empty" style="width: 100%;"><span style="font-size: 14px;">暂无分区数据</span></div>';
+                return;
+            }
+            
+            let currentAddr = 0;
+            const sorted = [...partitions].sort((a, b) => a.offset - b.offset);
+            
+            sorted.forEach((p) => {
+                if (p.offset > currentAddr) {
+                    const gapSize = p.offset - currentAddr;
+                    const gapPercent = (gapSize / flashSize) * 100;
+                    const gapDiv = document.createElement('div');
+                    gapDiv.className = 'partition-block empty';
+                    gapDiv.style.width = Math.max(gapPercent, 0.3) + '%';
+                    gapDiv.innerHTML = `
+                        <span style="font-size: 9px;">空闲</span>
+                        <div class="partition-tooltip">
+                            未使用空间<br>
+                            ${formatHex(currentAddr)} - ${formatHex(p.offset)}<br>
+                            ${formatSize(gapSize)}
+                        </div>
+                    `;
+                    bar.appendChild(gapDiv);
+                }
+                
+                const percent = (p.size / flashSize) * 100;
+                const div = document.createElement('div');
+                div.className = 'partition-block';
+                
+                if (p.end > flashSize) {
+                    div.classList.add('warning');
+                }
+                
+                const color = typeColors[p.subtype] || typeColors[p.type] || '#6c757d';
+                div.style.width = Math.max(percent, 0.5) + '%';
+                div.style.background = color;
+                
+                div.innerHTML = `
+                    <div style="text-align: center; overflow: hidden; padding: 0 2px;">
+                        <div style="font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 700;">${p.name}</div>
+                        <div style="font-size: 9px; opacity: 0.9; margin-top: 2px;">${formatSize(p.size)}</div>
+                    </div>
+                    <div class="partition-tooltip">
+                        <strong>${p.name}</strong> (${p.type}:${p.subtype})<br>
+                        ${formatHex(p.offset)} - ${formatHex(p.end)}<br>
+                        ${formatSize(p.size)}
+                    </div>
+                `;
+                
+                div.onclick = () => scrollToPartition(p.id);
+                bar.appendChild(div);
+                currentAddr = p.end;
+            });
+            
+            if (currentAddr < flashSize) {
+                const tailSize = flashSize - currentAddr;
+                const tailPercent = (tailSize / flashSize) * 100;
+                const tailDiv = document.createElement('div');
+                tailDiv.className = 'partition-block empty';
+                tailDiv.style.width = Math.max(tailPercent, 0.3) + '%';
+                tailDiv.innerHTML = `
+                    <span style="font-size: 10px;">剩余 ${formatSize(tailSize)}</span>
+                    <div class="partition-tooltip">
+                        可用空间<br>
+                        ${formatHex(currentAddr)} - ${formatHex(flashSize)}<br>
+                        ${formatSize(tailSize)}
+                    </div>
+                `;
+                bar.appendChild(tailDiv);
+            }
+        }
+
+        function scrollToPartition(id) {
+            const el = document.getElementById(`partition-${id}`);
+            if (el) {
+                el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                el.style.animation = 'highlight 1s';
+                setTimeout(() => el.style.animation = '', 1000);
+            }
+        }
+
+        function renderPartitionList() {
+            const list = document.getElementById('partitionList');
+            list.innerHTML = '';
+            
+            if (partitions.length === 0) {
+                list.innerHTML = '<div style="text-align: center; color: #6c757d; padding: 40px;">暂无分区，点击上方"添加新分区"按钮创建</div>';
+                return;
+            }
+            
+            const sorted = [...partitions].sort((a, b) => a.offset - b.offset);
+            
+            sorted.forEach((p, index) => {
+                const item = document.createElement('div');
+                item.className = 'partition-item';
+                item.id = `partition-${p.id}`;
+                if (editingId === p.id) item.classList.add('editing');
+                
+                const color = typeColors[p.subtype] || typeColors[p.type] || '#6c757d';
+                item.style.borderLeftColor = color;
+                
+                const isOverflow = p.end > flashSize;
+                const isEditing = editingId === p.id;
+                const isAuto = autoOffset && !isEditing;
+                const sizeInfo = getOptimalSizeUnit(p.size);
+                const desc = getPartitionDesc(p.subtype);
+                
+                item.innerHTML = `
+                    <div class="partition-header">
+                        <div class="partition-name-section">
+                            ${isEditing ? 
+                                `<input type="text" class="partition-name-input" id="edit-name-${p.id}" value="${p.name}" placeholder="名称">` :
+                                `<div style="display: flex; flex-direction: column; gap: 4px;">
+                                    <div style="display: flex; align-items: center; gap: 8px;">
+                                        <div class="partition-name">${p.name}</div>
+                                        ${desc ? `<div class="partition-desc">${desc}</div>` : ''}
+                                    </div>
+                                </div>`
+                            }
+                            <div class="partition-type">${p.type}:${p.subtype}</div>
+                            ${isOverflow ? '<span style="color: #dc3545; font-size: 11px;">⚠️ 越界</span>' : ''}
+                            ${isAuto ? '<span class="auto-badge">AUTO</span>' : ''}
+                        </div>
+                        <div class="partition-actions">
+                            ${isEditing ? `
+                                <button class="btn btn-success btn-sm" onclick="saveEdit(${p.id})">保存</button>
+                                <button class="btn btn-secondary btn-sm" onclick="cancelEdit()">取消</button>
+                            ` : `
+                                <button class="btn btn-primary btn-sm" onclick="startEdit(${p.id})">编辑</button>
+                                <button class="btn btn-danger btn-sm" onclick="deletePartition(${p.id})">删除</button>
+                            `}
+                        </div>
+                    </div>
+                    <div class="partition-details">
+                        <div class="detail-item">
+                            <span class="detail-label">类型 (Type)</span>
+                            ${isEditing ? 
+                                `<select class="detail-input" id="edit-type-${p.id}">
+                                    <option value="app" ${p.type === 'app' ? 'selected' : ''}>app</option>
+                                    <option value="data" ${p.type === 'data' ? 'selected' : ''}>data</option>
+                                </select>` :
+                                `<span class="detail-value">${p.type}</span>`
+                            }
+                        </div>
+                        <div class="detail-item">
+                            <span class="detail-label">子类型 (Sub)</span>
+                            ${isEditing ? 
+                                `<input type="text" class="detail-input" id="edit-subtype-${p.id}" value="${p.subtype}" placeholder="如: nvs, fat, spiffs">` :
+                                `<span class="detail-value">${p.subtype}</span>`
+                            }
+                        </div>
+                        <div class="detail-item ${isEditing ? '' : 'editable'}" onclick="${isEditing ? '' : `startEdit(${p.id})`}">
+                            <span class="detail-label">
+                                起始地址
+                                ${isAuto ? '<span style="color: #667eea;">[自动]</span>' : ''}
+                            </span>
+                            ${isEditing ? 
+                                `<input type="text" class="detail-input" id="edit-offset-${p.id}" value="${formatHex(p.offset)}" placeholder="0x..." ${isAuto ? 'disabled' : ''}>` :
+                                `<span class="detail-value offset-display">${formatHex(p.offset)}</span>`
+                            }
+                        </div>
+                        <div class="detail-item ${isEditing ? '' : 'editable'}" onclick="${isEditing ? '' : `startEdit(${p.id})`}">
+                            <span class="detail-label">大小 (Hex)</span>
+                            ${isEditing ? 
+                                `<input type="text" class="detail-input" id="edit-size-hex-${p.id}" value="${formatHex(p.size)}" disabled style="background: #e9ecef; color: #6c757d;">` :
+                                `<span class="detail-value">${formatHex(p.size)}</span>`
+                            }
+                        </div>
+                        <div class="detail-item ${isEditing ? '' : 'editable'}" onclick="${isEditing ? '' : `startEdit(${p.id})`}">
+                            <span class="detail-label">终止地址 (End)</span>
+                            ${isEditing ? 
+                                `<input type="text" class="detail-input" id="edit-end-${p.id}" value="${formatHex(p.end)}" placeholder="自动计算">` :
+                                `<span class="detail-value" style="${isOverflow ? 'color: #dc3545;' : 'color: #764ba2;'}">${formatHex(p.end)}</span>`
+                            }
+                        </div>
+                        <div class="detail-item ${isEditing ? '' : 'editable'}" onclick="${isEditing ? '' : `startEdit(${p.id})`}">
+                            <span class="detail-label">大小</span>
+                            ${isEditing ? 
+                                `<div class="size-input-group">
+                                    <input type="number" class="detail-input" id="edit-size-num-${p.id}" value="${sizeInfo.value}" min="0.5" step="0.5">
+                                    <select id="edit-size-unit-${p.id}">
+                                        <option value="MB" ${sizeInfo.unit === 'MB' ? 'selected' : ''}>MB</option>
+                                        <option value="KB" ${sizeInfo.unit === 'KB' ? 'selected' : ''}>KB</option>
+                                    </select>
+                                </div>` :
+                                `<span class="detail-value" style="color: #28a745; font-weight: 700; font-size: 14px;">${formatSize(p.size)}</span>`
+                            }
+                        </div>
+                    </div>
+                `;
+                
+                list.appendChild(item);
+            });
+        }
+
+        function startEdit(id) {
+            editingId = id;
+            renderPartitionList();
+            
+            if (autoOffset) {
+                showAlert('💡 自动 Offset 模式：修改"大小"数值后，后续所有分区的 Offset 将自动重新计算', 'info');
+            }
+        }
+
+        function cancelEdit() {
+            editingId = null;
+            hideAlert('info');
+            renderPartitionList();
+        }
+
+        function saveEdit(id) {
+            const p = partitions.find(x => x.id === id);
+            if (!p) return;
+            
+            const newName = document.getElementById(`edit-name-${id}`).value.trim();
+            const newType = document.getElementById(`edit-type-${id}`).value;
+            const newSubtype = document.getElementById(`edit-subtype-${id}`).value.trim();
+            
+            const newOffsetInput = document.getElementById(`edit-offset-${id}`).value;
+            const newEndInput = document.getElementById(`edit-end-${id}`).value;
+            
+            const sizeNum = parseFloat(document.getElementById(`edit-size-num-${id}`).value);
+            const sizeUnit = document.getElementById(`edit-size-unit-${id}`).value;
+            
+            if (!newName || !newSubtype) {
+                showAlert('请填写有效的名称和子类型', 'error');
+                return;
+            }
+            
+            if (isNaN(sizeNum) || sizeNum <= 0) {
+                showAlert('请输入有效的大小数值', 'error');
+                return;
+            }
+            
+            let newSize = 0;
+            if (sizeUnit === 'MB') {
+                newSize = Math.round(sizeNum * 1024 * 1024);
+            } else {
+                newSize = Math.round(sizeNum * 1024);
+            }
+            
+            newSize = Math.ceil(newSize / 4096) * 4096;
+            
+            let newOffset = parseSizeInput(newOffsetInput);
+            let newEnd = parseSizeInput(newEndInput);
+            
+            if (!isNaN(newEnd) && Math.abs(newEnd - (p.offset + p.size)) > 4096) {
+                if (newEnd > newOffset) {
+                    newSize = newEnd - newOffset;
+                    newSize = Math.ceil(newSize / 4096) * 4096;
+                }
+            } else {
+                newEnd = newOffset + newSize;
+            }
+            
+            if (isNaN(newOffset) || newOffset < 0) {
+                showAlert('起始地址无效', 'error');
+                return;
+            }
+            
+            if (newOffset % 4096 !== 0) {
+                if (!autoOffset && !confirm('起始地址未 4KB 对齐，是否自动对齐?')) {
+                    return;
+                }
+                newOffset = Math.ceil(newOffset / 4096) * 4096;
+                newEnd = newOffset + newSize;
+            }
+            
+            // 更新分区数据
+            p.name = newName;
+            p.type = newType;
+            p.subtype = newSubtype;
+            p.offset = newOffset;
+            p.size = newSize;
+            p.end = newEnd;
+            
+            // 如果开启了自动 Offset，重新计算后续分区
+            if (autoOffset) {
+                recalculateSubsequentOffsets(id);
+            }
+            
+            editingId = null;
+            
+            // 先同步 CSV，然后强制刷新视图
+            syncCSV();
+            
+            // 使用 setTimeout 确保 DOM 更新后再渲染 Flash 图
+            setTimeout(() => {
+                updateVisualization();
+                showAlert('✅ 修改已保存' + (autoOffset ? '，后续分区 Offset 已自动调整' : ''), 'success');
+            }, 10);
+        }
+
+        function recalculateSubsequentOffsets(changedId) {
+            partitions.sort((a, b) => a.offset - b.offset);
+            
+            const changedIndex = partitions.findIndex(p => p.id === changedId);
+            if (changedIndex === -1) return;
+            
+            const changed = partitions[changedIndex];
+            let currentEnd = changed.end;
+            
+            for (let i = changedIndex + 1; i < partitions.length; i++) {
+                const p = partitions[i];
+                currentEnd = Math.ceil(currentEnd / 4096) * 4096;
+                p.offset = currentEnd;
+                p.end = p.offset + p.size;
+                currentEnd = p.end;
+            }
+        }
+
+        function recalculateAllOffsets() {
+            if (partitions.length === 0) return;
+            
+            let startAddr = 0x9000;
+            const first = partitions.reduce((min, p) => p.offset < min.offset ? p : min, partitions[0]);
+            
+            if (first.offset < 0x10000 && first.name.toLowerCase().includes('nvs')) {
+                first.end = first.offset + first.size;
+                startAddr = first.end;
+                
+                partitions.sort((a, b) => a.offset - b.offset);
+                let currentEnd = startAddr;
+                
+                for (let i = 1; i < partitions.length; i++) {
+                    const p = partitions[i];
+                    if (p.name.toLowerCase().includes('phy') && p.offset === 0xf000) {
+                        p.end = p.offset + p.size;
+                        currentEnd = p.end;
+                        continue;
+                    }
+                    
+                    currentEnd = Math.ceil(currentEnd / 4096) * 4096;
+                    p.offset = currentEnd;
+                    p.end = p.offset + p.size;
+                    currentEnd = p.end;
+                }
+            } else {
+                let currentEnd = 0x10000;
+                partitions.sort((a, b) => a.offset - b.offset);
+                
+                partitions.forEach(p => {
+                    currentEnd = Math.ceil(currentEnd / 4096) * 4096;
+                    p.offset = currentEnd;
+                    p.end = p.offset + p.size;
+                    currentEnd = p.end;
+                });
+            }
+            
+            syncCSV();
+            updateVisualization();
+            showAlert('✅ 所有分区 Offset 已重新计算（自动 4KB 对齐）', 'success');
+        }
+
+        function compactPartitions() {
+            if (partitions.length === 0) return;
+            
+            partitions.sort((a, b) => a.offset - b.offset);
+            let currentEnd = 0x9000;
+            
+            partitions.forEach(p => {
+                currentEnd = Math.ceil(currentEnd / 4096) * 4096;
+                p.offset = currentEnd;
+                p.end = p.offset + p.size;
+                currentEnd = p.end;
+            });
+            
+            syncCSV();
+            updateVisualization();
+            showAlert('✅ 已紧凑排布，所有间隙已消除', 'success');
+        }
+
+        function sortByOffset() {
+            partitions.sort((a, b) => a.offset - b.offset);
+            updateVisualization();
+            showAlert('✅ 已按起始地址排序', 'success');
+        }
+
+        function deletePartition(id) {
+            if (!confirm('确定要删除这个分区吗？')) return;
+            partitions = partitions.filter(p => p.id !== id);
+            if (autoOffset) {
+                recalculateAllOffsets();
+            }
+            syncCSV();
+            updateVisualization();
+        }
+
+        function addNewPartition() {
+            let newOffset, newSize = 0x10000;
+            
+            if (partitions.length > 0) {
+                const maxEnd = Math.max(...partitions.map(p => p.end));
+                newOffset = Math.ceil(maxEnd / 4096) * 4096;
+            } else {
+                newOffset = 0x10000;
+            }
+            
+            const newId = Date.now();
+            const newPartition = {
+                id: newId,
+                name: 'new_partition',
+                type: 'data',
+                subtype: 'nvs',
+                offset: newOffset,
+                size: newSize,
+                end: newOffset + newSize,
+                flags: ''
+            };
+            
+            partitions.push(newPartition);
+            partitions.sort((a, b) => a.offset - b.offset);
+            
+            syncCSV();
+            updateVisualization();
+            startEdit(newId);
+            
+            if (autoOffset) {
+                showAlert('新分区已添加，Offset 自动计算为 ' + formatHex(newOffset), 'info');
+            }
+        }
+
+        function showAlert(message, type) {
+            if (type === 'info') {
+                const alert = document.getElementById('infoAlert');
+                const text = document.getElementById('infoText');
+                alert.className = 'alert alert-info show';
+                text.innerHTML = message;
+            } else {
+                const alert = document.getElementById('errorAlert');
+                const text = document.getElementById('errorText');
+                alert.className = 'alert alert-' + type + ' show';
+                text.innerHTML = message;
+                
+                if (type === 'success') {
+                    setTimeout(() => {
+                        alert.classList.remove('show');
+                    }, 3000);
+                }
+            }
+        }
+
+        function hideAlert(type) {
+            if (type === 'info') {
+                document.getElementById('infoAlert').classList.remove('show');
+            } else {
+                document.getElementById('errorAlert').classList.remove('show');
+            }
+        }
+
+        function downloadCSV() {
+            if (partitions.length === 0) {
+                showAlert('没有可导出的数据', 'error');
+                return;
+            }
+            
+            const csv = generateCSV();
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = 'partitions.csv';
+            link.click();
+            
+            showAlert('✅ partitions.csv 已下载', 'success');
+        }
+
+        function clearAll() {
+            if (!confirm('确定要清空所有分区数据吗？')) return;
+            document.getElementById('csvInput').value = '';
+            partitions = [];
+            editingId = null;
+            updateVisualization();
+        }
+
+        document.getElementById('csvInput').addEventListener('input', debounce(() => {
+            parseAndVisualize();
+        }, 800));
+
+        function debounce(func, wait) {
+            let timeout;
+            return function executedFunction(...args) {
+                const later = () => {
+                    clearTimeout(timeout);
+                    func(...args);
+                };
+                clearTimeout(timeout);
+                timeout = setTimeout(later, wait);
+            };
+        }
+
+        window.onload = function() {
+            const example = `nvs,      data, nvs,     0x9000,  0x6000,
+phy_init, data, phy,     0xf000,  0x1000,
+factory,  app,  factory, 0x10000, 0x1F0000,
+vfs,      data, fat,     0x200000,0xA00000,
+storage,  data, spiffs,  0xC00000,0x400000,`;
+            document.getElementById('csvInput').value = example;
+            parseAndVisualize();
+        };
+    </script>
+</body>
+</html>
